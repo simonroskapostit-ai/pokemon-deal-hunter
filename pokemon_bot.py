@@ -9,8 +9,8 @@ from hintavertailu import tarkista_loyto
 TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
 CHAT_ID = os.environ["TELEGRAM_CHAT_ID"]
 
-# Ilmoitukset luetaan tästä tiedostosta
 TIEDOSTO = Path("ilmoitukset.json")
+HISTORIA = Path("lahetetyt.json")
 
 
 def laheta_telegram(viesti):
@@ -27,25 +27,54 @@ def laheta_telegram(viesti):
         tulos = json.load(response)
 
     if not tulos.get("ok"):
-        raise RuntimeError("Telegram-lähetys epäonnistui")
+        raise RuntimeError("Telegram-lahetys epaonnistui")
 
 
 def kasittele_ilmoitukset():
     if not TIEDOSTO.exists():
-        print("Ilmoitustiedostoa ei vielä ole.")
+        print("Ilmoitustiedostoa ei loydy.")
         return
 
-    with TIEDOSTO.open(
-        "r", encoding="utf-8"
-    ) as tiedosto:
-        tuotteet = json.load(tiedosto)
+    with TIEDOSTO.open("r", encoding="utf-8") as f:
+        tuotteet = json.load(f)
 
     if not isinstance(tuotteet, list):
-        raise ValueError(
-            "Ilmoitusten pitää olla listana."
+        raise ValueError("Ilmoitusten pitaa olla lista.")
+
+    if HISTORIA.exists():
+        with HISTORIA.open("r", encoding="utf-8") as f:
+            lahetetyt = set(json.load(f))
+    else:
+        lahetetyt = set()
+
+    for tuote in tuotteet:
+        try:
+            linkki = tuote["linkki"]
+
+            if not linkki:
+                continue
+
+            if linkki in lahetetyt:
+                continue
+
+            viesti = tarkista_loyto(tuote)
+
+            if viesti:
+                laheta_telegram(viesti)
+                lahetetyt.add(linkki)
+                print("Loyto lahetetty!")
+
+        except (KeyError, TypeError, ValueError) as virhe:
+            print("Virheellinen ilmoitus:", virhe)
+
+    with HISTORIA.open("w", encoding="utf-8") as f:
+        json.dump(
+            sorted(lahetetyt),
+            f,
+            ensure_ascii=False,
+            indent=2
         )
 
-    # Muistetaan aiemmin ilmoitetut löydöt
-    historia = Path("lahetetyt.json")
 
-    if historia.exists():
+if __name__ == "__main__":
+    kasittele_ilmoitukset()
